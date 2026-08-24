@@ -147,7 +147,14 @@ final class Client
                 ->appendUint16(51)
                 ->appendUint8(206);
 
-            $this->connection->write($buffer);
+            try {
+                // Best-effort Connection.Close-Ok. When the broker initiates the
+                // close (e.g. it is restarting) the socket is often already gone,
+                // so this 12-byte reply fails with a broken pipe. That is expected
+                // during teardown and must not surface as an error.
+                $this->connection->write($buffer);
+            } catch (Exception\ConnectionException) {
+            }
             $this->connection->close();
 
             $exception = Exception\ClientException::connectionClosed($frame);
@@ -155,9 +162,7 @@ final class Client
             $this->disableConnectionMonitor();
 
             $this->emit(self::EVENT_CLOSE, [$exception]);
-        })->catch(function (\Throwable $e) {
-            throw $e;
-        });
+        })->ignore();
 
         $this->state = self::STATE_CONNECTED;
 
@@ -256,14 +261,16 @@ final class Client
                         ->appendUint16(41)
                         ->appendUint8(206);
 
-                    $this->connection->write($buffer);
+                    try {
+                        // Best-effort Channel.Close-Ok; peer may already be gone.
+                        $this->connection->write($buffer);
+                    } catch (Exception\ConnectionException) {
+                    }
                     $channel->forceClose(new ChannelException("Channel closed: {$frame->replyText}"));
                 }
 
                 $this->connection->cancel($id);
-            })->catch(function (\Throwable $e) {
-                throw $e;
-            });
+            })->ignore();
 
 
             return $channel;

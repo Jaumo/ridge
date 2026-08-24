@@ -188,9 +188,7 @@ final class Connection
 
             $this->emit(self::EVENT_CLOSE, $this->socketClosedExpectedly ? [] : [Exception\ConnectionException::lostConnection()]);
             $this->socket = null;
-        })->catch(function (\Throwable $e) {
-            throw $e;
-        });
+        })->ignore();
     }
 
     /**
