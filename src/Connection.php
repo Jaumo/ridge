@@ -45,6 +45,12 @@ final class Connection
     private $callbacks = [];
 
     /**
+     * @var callable[][][]
+     * @psalm-var array<int, array<class-string<AbstractFrame>, list<callable>>>
+     */
+    private array $frameListeners = [];
+
+    /**
      * @var int
      */
     private $lastWrite = 0;
@@ -109,6 +115,8 @@ final class Connection
     }
 
     /**
+     * Waits for one frame: the callback is removed once it returns true.
+     *
      * @psalm-param class-string<AbstractFrame> $frame
      */
     public function subscribe(int $channel, string $frame, callable $callback): void
@@ -117,22 +125,41 @@ final class Connection
 
         // New frames can arrive faster than we set up a new callback for handling them, and the frames are lost in this case.
         // This code below allows to backprocess already received not processed frames upon adding a callback.
-        foreach (array_filter($this->backprocessQueue, static fn (AbstractFrame $f) => $f instanceof $frame) as $frameObj) {
+        foreach ($this->backprocessQueue as $queueIndex => $frameObj) {
+            if (!$frameObj instanceof $frame || (int)$frameObj->channel !== $channel) {
+                continue;
+            }
+
             /**
              * @psalm-var callable(AbstractFrame):bool $c
              */
             foreach ($this->callbacks[$channel][$frame] ?? [] as $i => $c) {
                 if ($c($frameObj)) {
-                    unset($this->callbacks[$channel][$frame][$i]);
+                    unset($this->callbacks[$channel][$frame][$i], $this->backprocessQueue[$queueIndex]);
                 }
             }
         }
+    }
 
+    /**
+     * Receives every frame of the given type until the channel is cancelled. The callback returns false
+     * for a frame it did not process, such a frame stays available for a later subscribe().
+     *
+     * @psalm-param class-string<AbstractFrame> $frame
+     */
+    public function listen(int $channel, string $frame, callable $callback): void
+    {
+        $this->frameListeners[$channel][$frame][] = $callback;
     }
 
     public function cancel(int $channel): void
     {
-        unset($this->callbacks[$channel]);
+        unset($this->callbacks[$channel], $this->frameListeners[$channel]);
+
+        $this->backprocessQueue = array_filter(
+            $this->backprocessQueue,
+            static fn (AbstractFrame $f) => (int)$f->channel !== $channel
+        );
     }
 
     /**
@@ -170,17 +197,23 @@ final class Connection
                     $class = \get_class($frame);
                     $this->lastRead = hrtime(true) / 1_000_000;
 
-                    $foundCallbackForFrame = false;
+                    $processed = false;
                     /**
                      * @psalm-var callable(AbstractFrame):bool $callback
                      */
                     foreach ($this->callbacks[(int)$frame->channel][$class] ?? [] as $i => $callback) {
                         if ($callback($frame)) {
                             unset($this->callbacks[(int)$frame->channel][$class][$i]);
-                            $foundCallbackForFrame = true;
+                            $processed = true;
                         }
                     }
-                    if (!$foundCallbackForFrame) {
+                    foreach ($this->frameListeners[(int)$frame->channel][$class] ?? [] as $listener) {
+                        if ($listener($frame) !== false) {
+                            $processed = true;
+                        }
+                    }
+                    // Nobody ever subscribes to heartbeats, queueing them would grow the queue forever
+                    if (!$processed && !$frame instanceof Protocol\HeartbeatFrame) {
                         $this->backprocessQueue[] = $frame;
                     }
                 }
@@ -241,6 +274,8 @@ final class Connection
     public function close(): void
     {
         $this->callbacks = [];
+        $this->frameListeners = [];
+        $this->backprocessQueue = [];
 
         if ($this->heartbeatWatcherId !== null) {
             EventLoop::cancel($this->heartbeatWatcherId);

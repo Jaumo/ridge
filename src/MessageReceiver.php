@@ -89,33 +89,37 @@ final class MessageReceiver
      */
     public function onFrame(string $frame, callable $callback): void
     {
-        $this->connection->subscribe($this->channel->id(), $frame, $callback);
+        $this->connection->listen($this->channel->id(), $frame, $callback);
     }
 
-    public function receiveReturn(Protocol\BasicReturnFrame $frame): void
+    public function receiveReturn(Protocol\BasicReturnFrame $frame): bool
     {
         if ($this->state !== self::STATE_WAIT) {
-            return;
+            return false;
         }
 
         $this->return = $frame;
         $this->state = self::STATE_HEAD;
+
+        return true;
     }
 
-    public function receiveDeliver(Protocol\BasicDeliverFrame $frame): void
+    public function receiveDeliver(Protocol\BasicDeliverFrame $frame): bool
     {
         if ($this->state !== self::STATE_WAIT) {
-            return;
+            return false;
         }
 
         $this->deliver = $frame;
         $this->state = self::STATE_HEAD;
+
+        return true;
     }
 
-    public function receiveHeader(Protocol\ContentHeaderFrame $frame): void
+    public function receiveHeader(Protocol\ContentHeaderFrame $frame): bool
     {
         if ($this->state !== self::STATE_HEAD) {
-            return;
+            return false;
         }
 
         $this->state = self::STATE_BODY;
@@ -123,12 +127,14 @@ final class MessageReceiver
         $this->remaining = $frame->bodySize;
 
         $this->runCallbacks();
+
+        return true;
     }
 
-    public function receiveBody(Protocol\ContentBodyFrame $frame): void
+    public function receiveBody(Protocol\ContentBodyFrame $frame): bool
     {
         if ($this->state !== self::STATE_BODY) {
-            return;
+            return false;
         }
 
         $this->buffer->append((string)$frame->payload);
@@ -140,6 +146,8 @@ final class MessageReceiver
         }
 
         $this->runCallbacks();
+
+        return true;
     }
 
     /**
