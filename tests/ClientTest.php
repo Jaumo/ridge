@@ -30,7 +30,7 @@ class ClientTest extends RidgeTest
         $count = 0;
 
         $channel->qos(0, 1000);
-        $channel->queueDeclare('disconnect_test', false, false, false, true);
+        $channel->queueDeclare('disconnect_test', false, true, false, true);
         $channel->consume(function (Message $message, Channel $channel) use (&$count) {
             $channel->ack($message);
 
