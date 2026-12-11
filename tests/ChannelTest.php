@@ -74,7 +74,7 @@ class ChannelTest extends RidgeTest
         $queueName = 'test_queue_'.random_int(0, 999_999);
         $channel = $this->client->channel();
 
-        $queue = $channel->queueDeclare($queueName, false, false, false, true);
+        $queue = $channel->queueDeclare($queueName, false, true, false, true);
 
         self::assertInstanceOf(Queue::class, $queue);
         self::assertSame($queueName, $queue->name());
@@ -89,7 +89,7 @@ class ChannelTest extends RidgeTest
         $channel = $this->client->channel();
 
         $channel->exchangeDeclare('test_exchange', 'direct', false, false, true);
-        $channel->queueDeclare('test_queue', false, false, false, true);
+        $channel->queueDeclare('test_queue', false, true, false, true);
 
         $channel->queueBind('test_queue', 'test_exchange');
 
@@ -102,7 +102,7 @@ class ChannelTest extends RidgeTest
         $channel = $this->client->channel();
 
         $channel->exchangeDeclare('test_exchange', 'direct', false, false, true);
-        $channel->queueDeclare('test_queue', false, false, false, true);
+        $channel->queueDeclare('test_queue', false, true, false, true);
         $channel->queueBind('test_queue', 'test_exchange');
 
         $channel->queueUnbind('test_queue', 'test_exchange');
@@ -116,7 +116,7 @@ class ChannelTest extends RidgeTest
 
         $queue = 'test_queue_'.random_int(0, 999_999);
 
-        $channel->queueDeclare($queue, false, false, false, true);
+        $channel->queueDeclare($queue, false, true, false, true);
         $channel->publish('test1', '', $queue);
         $channel->publish('test2', '', $queue);
         
@@ -134,7 +134,7 @@ class ChannelTest extends RidgeTest
 
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('test_queue_no_ad');
+        $channel->queueDeclare('test_queue_no_ad', false, true);
         $channel->publish('test', '', 'test_queue_no_ad');
 
         $messages = $channel->queueDelete('test_queue_no_ad');
@@ -215,7 +215,7 @@ class ChannelTest extends RidgeTest
             $deferred->complete(true);
         });
 
-        $channel->queueDeclare('test_queue', false, false, false, true);
+        $channel->queueDeclare('test_queue', false, true, false, true);
         $channel->publish('.', '', 'test_queue', [], false, true);
 
         self::assertTrue($deferred->getFuture()->await(), 'Immediate return event not received!');
@@ -228,7 +228,7 @@ class ChannelTest extends RidgeTest
         
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('test_queue', false, false, false, true);
+        $channel->queueDeclare('test_queue', false, true, false, true);
         $channel->publish('hi', '', 'test_queue');
     
         $tag = $channel->consume(function (Message $message) use (&$tag) {
@@ -244,7 +244,7 @@ class ChannelTest extends RidgeTest
         
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('test_queue', false, false, false, true);
+        $channel->queueDeclare('test_queue', false, true, false, true);
         $channel->publish('hi', '', 'test_queue');
 
         $tag = $channel->consume(function (Message $message) {
@@ -260,7 +260,7 @@ class ChannelTest extends RidgeTest
         
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('test_queue', false, false, false, true);
+        $channel->queueDeclare('test_queue', false, true, false, true);
         $channel->publish('<b>hi html</b>', '', 'test_queue', [
             'content-type' => 'text/html',
             'custom' => 'value',
@@ -280,7 +280,7 @@ class ChannelTest extends RidgeTest
         $queue = 'test_queue_'.random_int(0, 999_999);
         $channel = $this->client->channel();
 
-        $channel->queueDeclare($queue, false, false, false, true);
+        $channel->queueDeclare($queue, false, true, false, true);
 
         $channel->publish('.', '', $queue);
 
@@ -337,7 +337,7 @@ class ChannelTest extends RidgeTest
 
         $queue = 'test_queue_'.random_int(0, 999_999);
 
-        $channel->queueDeclare($queue, false, false, false, true);
+        $channel->queueDeclare($queue, false, true, false, true);
         $channel->publish('test message', '', $queue);
 
         delay(1);
@@ -355,7 +355,7 @@ class ChannelTest extends RidgeTest
         
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('test_queue', false, false, false, true);
+        $channel->queueDeclare('test_queue', false, true, false, true);
         $channel->publish('.', '', 'test_queue');
 
         delay(1);
@@ -387,7 +387,7 @@ class ChannelTest extends RidgeTest
 
         $channel = $this->client->channel();
 
-        $channel->queueDeclare($queue, false, false, false, true);
+        $channel->queueDeclare($queue, false, true, false, true);
         $channel->publish('.', '', $queue);
 
         delay(1);
@@ -420,7 +420,7 @@ class ChannelTest extends RidgeTest
         
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('test_queue', false, false, false, true);
+        $channel->queueDeclare('test_queue', false, true, false, true);
         $channel->publish('.', '', 'test_queue');
 
         /** @var Message $message */
@@ -447,7 +447,7 @@ class ChannelTest extends RidgeTest
         $queue = 'test_queue_'.random_int(0, 999_999);
         $channel = $this->client->channel();
 
-        $channel->queueDeclare($queue, false, false, false, true);
+        $channel->queueDeclare($queue, false, true, false, true);
 
         $body = \str_repeat('a', 65528); // 1 byte beyond the limit of a chunk
 
@@ -470,7 +470,7 @@ class ChannelTest extends RidgeTest
         
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('get_test_double', false, false, false, true);
+        $channel->queueDeclare('get_test_double', false, true, false, true);
         $channel->publish('.', '', 'get_test_double');
 
         try {
@@ -491,7 +491,7 @@ class ChannelTest extends RidgeTest
         
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('empty_body_message_test', false, false, false, true);
+        $channel->queueDeclare('empty_body_message_test', false, true, false, true);
         $channel->publish('', '', 'empty_body_message_test');
 
         delay(1);
@@ -523,7 +523,7 @@ class ChannelTest extends RidgeTest
         
         $channel = $this->client->channel();
 
-        $channel->queueDeclare('tx_test', false, false, false, true);
+        $channel->queueDeclare('tx_test', false, true, false, true);
 
         $channel->txSelect();
         $channel->publish('.', '', 'tx_test');
