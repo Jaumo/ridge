@@ -111,6 +111,8 @@ final class Client
 
         $this->connection = new Connection($this->config->uri());
         $this->connection->once(Connection::EVENT_CLOSE, function(\Throwable $exception = null) {
+            // The close is already reported here, the monitor must not report it again
+            $this->disableConnectionMonitor();
             $this->state = self::STATE_NOT_CONNECTED;
             $this->emit(self::EVENT_CLOSE, [$exception]);
         });
@@ -171,6 +173,7 @@ final class Client
             function(): void
             {
                 if($this->connection->connected() === false) {
+                    $this->disableConnectionMonitor();
                     $this->state = self::STATE_NOT_CONNECTED;
                     $this->emit(self::EVENT_CLOSE, [Exception\ClientException::disconnected()]);
                 }

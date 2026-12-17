@@ -12,9 +12,11 @@ final class CommandWaitQueue
 
     public function add(DeferredFuture $deferred): void {
         $this->waitingCommands[spl_object_hash($deferred)] = $deferred;
-        $deferred->getFuture()->map(function() use ($deferred) {
+        // finally() also runs when the deferred fails, ignore() keeps the loop from reporting
+        // the derived future as unhandled
+        $deferred->getFuture()->finally(function() use ($deferred) {
             unset($this->waitingCommands[spl_object_hash($deferred)]);
-        });
+        })->ignore();
     }
 
     public function cancel(\Throwable $throwable): void {
