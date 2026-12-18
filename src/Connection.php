@@ -78,7 +78,8 @@ final class Connection
 
     public function connected(): bool
     {
-        return $this->socket !== null && $this->socket->isClosed() === false;
+        // After a failed write amphp only shuts down the write side, the socket is not closed yet
+        return $this->socket !== null && $this->socket->isClosed() === false && $this->socket->isWritable();
     }
 
     /**
@@ -86,7 +87,7 @@ final class Connection
      */
     public function write(Buffer $payload): void
     {
-        $this->lastWrite = hrtime(true) / 100_000_000;
+        $this->lastWrite = hrtime(true) / 1_000_000;
 
         if ($this->socket !== null) {
             try {
@@ -248,12 +249,18 @@ final class Connection
                     $nextHeartbeat = $lastWrite + $interval;
 
                     if ($currentTime >= $nextHeartbeat) {
-                        $this->write((new Buffer)
-                            ->appendUint8(8)
-                            ->appendUint16(0)
-                            ->appendUint32(0)
-                            ->appendUint8(206)
-                        );
+                        try {
+                            $this->write((new Buffer)
+                                ->appendUint8(8)
+                                ->appendUint16(0)
+                                ->appendUint32(0)
+                                ->appendUint8(206)
+                            );
+                        } catch (ConnectionException) {
+                            $this->closeUnexpectedly();
+
+                            return;
+                        }
                     }
 
                     unset($lastWrite, $nextHeartbeat);
@@ -264,11 +271,26 @@ final class Connection
                     $currentTime > ($this->lastRead + $timeout + 1000)
                 )
                 {
-                    EventLoop::cancel($watcherId);
+                    $this->closeUnexpectedly();
                 }
 
                 unset($currentTime);
             });
+    }
+
+    /**
+     * Closes the socket without marking it as closed expectedly, so the read loop in open()
+     * ends and emits EVENT_CLOSE with a lost connection error.
+     */
+    private function closeUnexpectedly(): void
+    {
+        if ($this->heartbeatWatcherId !== null) {
+            EventLoop::cancel($this->heartbeatWatcherId);
+
+            $this->heartbeatWatcherId = null;
+        }
+
+        $this->socket?->close();
     }
 
     public function close(): void
